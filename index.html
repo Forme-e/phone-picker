@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>手机筛选器 · 答几道题，帮你定一款</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f7b6c'/%3E%3Ctext x='16' y='22' font-size='16' fill='%23fff' text-anchor='middle' font-family='sans-serif'%3E筛%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="src/styles.css">
+</head>
+<body>
+
+<div class="topbar"><div class="topbar-in">
+  <div class="logo"><span class="logo-mark">筛</span>手机筛选器<small>场景问答 · 体验优先</small></div>
+  <span class="spacer"></span>
+  <button class="btn btn-sm btn-ghost" id="btnReset">重新开始</button>
+</div></div>
+
+<div class="wrap">
+  <div class="steps" id="steps">
+    <div class="step on" data-step="1"><span class="n">1</span>选机型</div>
+    <div class="step" data-step="2"><span class="n">2</span>答题</div>
+    <div class="step" data-step="3"><span class="n">3</span>看结论</div>
+  </div>
+
+  <section class="sec1">
+    <div class="sec-head"><div class="sec-title">1 · 你在纠结哪几款</div>
+      <div class="sec-sub">输型号自动带出参数；价格按你看到的实价填，不填不能比</div></div>
+    <div class="search">
+      <input id="q" placeholder="输入型号，如 iPhone 17 / 小米 15 / 华为 Mate 80" autocomplete="off">
+      <button class="btn btn-primary" id="btnAddTyped">加入</button>
+      <div class="suggest" id="sug"></div>
+    </div>
+    <div class="shotbar">
+      <button class="btn btn-sm" id="btnShot">＋ 传截图，自动认型号和价格</button>
+      <input type="file" id="shotFile" accept="image/*" multiple hidden>
+      <span class="sec-sub" id="shotHint">商品页、详情页截图都行，可多张</span>
+    </div>
+    <div class="shotpanel" id="shotPanel" hidden></div>
+    <div class="selected" id="list"></div>
+    <div class="sec-head" style="margin:16px 0 8px">
+      <button class="btn btn-sm" id="btnManual">+ 库里没有，手动加一款</button>
+      <button class="btn btn-sm btn-ghost" id="btnDemo">用一组示例</button>
+      <span class="sec-sub" id="hint">至少 2 款才能比</span>
+    </div>
+    <div style="margin-top:16px">
+      <button class="btn btn-primary" id="btnStart" style="padding:11px 26px;font-size:14px">开始答题</button>
+    </div>
+  </section>
+
+  <section class="sec2" style="display:none">
+    <div class="sec-head"><div class="sec-title">2 · 逐步说清你的使用需求</div>
+      <div class="sec-sub">先问使用场景，再校准各项在意程度；不确定时可以选均衡</div></div>
+    <div class="card quiz" id="quiz"></div>
+  </section>
+
+  <section class="sec3" style="display:none">
+    <div class="sec-head"><div class="sec-title">3 · 结论</div>
+      <div class="sec-sub">优先比较实际测试；每项分数都标出实测、口碑或规格估算依据</div>
+      <span class="spacer"></span>
+      <div class="head-btns">
+        <button class="btn btn-sm" id="btnRetake">改答案</button>
+        <button class="btn btn-sm" id="btnPrint">存成 PDF</button>
+      </div>
+    </div>
+    <div class="result" id="result"></div>
+  </section>
+
+  <div class="foot">
+    参数为公开资料整理，可能滞后于最新批次，卡片里每一项都能改。价格以你填的为准。<br>
+    所有打分在本机完成，不上传任何数据。
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<!-- @@CODE@@ -->
+</body>
+</html>

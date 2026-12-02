@@ -1,0 +1,258 @@
+/* 手机筛选器的题库：20 道题
+ * 两种题型：
+ *   kind:'level'  —— 问「这件事你有多在意」，5 档（1 完全不在意 → 5 极在意），直接换算成该维度的权重
+ *   kind:'fact'   —— 问一个具体条件（预算、尺寸、系统、存储…），多数带 req 硬性淘汰
+ * 结果页不再让用户手动拖权重：占比就是答题时选的在意程度。 */
+
+const QUESTIONS = [
+  {
+    id: 'budget', tag: '预算', kind: 'fact',
+    title: '你这次的预算大概在哪一档？',
+    sub: '超过这个数的不看，省得纠结',
+    options: [
+      { label: '2000 元以内', desc: '够用就行，能打电话刷视频', req: { maxPrice: 2000 } },
+      { label: '2000–3000 元', desc: '入门到中端，千元机为主', req: { maxPrice: 3000 } },
+      { label: '3000–4500 元', desc: '主流甜点价位', req: { maxPrice: 4500 } },
+      { label: '4500–6000 元', desc: '旗舰入门到中杯', req: { maxPrice: 6000 } },
+      { label: '6000–8000 元', desc: '大杯旗舰', req: { maxPrice: 8000 } },
+      { label: '8000 元以上，不设上限', desc: '想要就买，不为价格让步', req: { maxPrice: null } },
+    ],
+  },
+  {
+    id: 'size', tag: '尺寸', kind: 'fact',
+    title: '屏幕大小你要哪种？',
+    sub: '这一条会直接把尺寸不对的机型筛掉（折叠屏按展开尺寸算）',
+    options: [
+      { label: '小屏，6.3 英寸以内', desc: '单手能握，放口袋不硌', req: { maxSize: 6.3 } },
+      { label: '主流，6.3–6.7 英寸', desc: '现在最普遍的尺寸段', req: { minSize: 6.31, maxSize: 6.7 } },
+      { label: '偏大，6.7–6.9 英寸', desc: '看剧、玩游戏更爽', req: { minSize: 6.71, maxSize: 6.9 } },
+      { label: '超大，6.9 英寸以上', desc: '当小平板用，不介意单手难拿', req: { minSize: 6.91 } },
+      { label: '折叠屏也考虑', desc: '展开当小平板用，尺寸不限' },
+      { label: '都行，不挑尺寸', desc: '尺寸不参与筛选' },
+    ],
+  },
+  {
+    id: 'usecase', tag: '场景', kind: 'fact',
+    title: '你日常最常拿手机做什么？',
+    sub: '先选最常见的一种；如果几种差不多，选「比较均衡」',
+    options: [
+      { label: '聊天、刷视频、日常应用', desc: '不追极限，顺手、屏幕舒服更重要', add: { screen: 2, battery: 2 } },
+      { label: '游戏和多任务', desc: '常开多个应用，也会玩手游', add: { perf: 6, battery: 3 } },
+      { label: '拍照、拍视频、记录生活', desc: '希望随手拍也有好成片', add: { camera: 7, screen: 2 } },
+      { label: '导航、出差、长时间在户外', desc: '离充电器远，亮屏和定位时间长', add: { battery: 6, durable: 3, screen: 2 } },
+      { label: '工作沟通、会议、文件', desc: '常切应用，通勤和会议中使用', add: { perf: 3, battery: 4 } },
+      { label: '比较均衡 / 还说不清', desc: '先不额外偏向某一项' },
+    ],
+  },
+  {
+    id: 'gameuse', tag: '游戏', kind: 'fact',
+    title: '如果玩手游，最接近哪种情况？',
+    sub: '主要用来判断性能要看多重的负载，不代表具体游戏帧率保证',
+    options: [
+      { label: '基本不玩', desc: '性能够日常流畅就行', add: { perf: -4 } },
+      { label: '偶尔玩休闲游戏', desc: '不长时间玩大型游戏', add: { perf: -1 } },
+      { label: '常玩王者、和平精英等', desc: '希望长时间玩也稳定', add: { perf: 4, battery: 2 } },
+      { label: '常玩原神等高负载游戏', desc: '在意持续性能、发热和掉帧', add: { perf: 8, battery: 3 } },
+      { label: '不确定 / 不想按游戏偏好', desc: '不额外调整' },
+    ],
+  },
+  {
+    id: 'photouse', tag: '拍摄', kind: 'fact',
+    title: '你最希望手机拍好什么？',
+    sub: '像素高不等于成片好；这里按你的常见拍摄对象提高对应需求权重',
+    options: [
+      { label: '家人、孩子、宠物', desc: '抓拍成功率和室内表现更重要', add: { camera: 6 } },
+      { label: '夜景、室内、聚餐', desc: '希望暗处照片清楚、少糊', add: { camera: 6 } },
+      { label: '演唱会、远处风景、动物', desc: '常需要把远处主体拉近', add: { camera: 5 } },
+      { label: '自拍视频、短视频、会议', desc: '更关心前摄和视频记录体验', add: { camera: 5 } },
+      { label: '主要扫码和随手记录', desc: '拍照不是重点', add: { camera: -3 } },
+      { label: '不确定 / 拍摄类型很多', desc: '不额外调整' },
+    ],
+  },
+  {
+    id: 'batteryuse', tag: '用电', kind: 'fact',
+    title: '你通常多久能方便充一次电？',
+    sub: '比电池容量更接近日常续航需求；实测续航仍会因信号、亮度和使用方式变化',
+    options: [
+      { label: '白天随时能充，睡前充就行', desc: '不需要特别长的续航', add: { battery: -3 } },
+      { label: '正常用一天，晚上回家充', desc: '希望下班回家还有余量', add: { battery: 2 } },
+      { label: '经常通勤、导航或开热点', desc: '亮屏和 5G 使用时间偏长', add: { battery: 6 } },
+      { label: '常出差 / 户外，整天没插座', desc: '续航不足会明显影响安排', add: { battery: 9 } },
+      { label: '不确定，按普通一天估', desc: '不额外调整' },
+    ],
+  },
+  {
+    id: 'perf', tag: '性能', kind: 'level', dim: 'perf',
+    title: '性能（芯片跑多快）你有多在意？',
+    sub: '这题直接决定「性能」在你总分里占多少',
+    options: [
+      { label: '1 完全不在意', desc: '刷微信、看视频、扫码，别卡死就行' },
+      { label: '2 不太在意', desc: '偶尔玩两把小游戏，日常别卡' },
+      { label: '3 一般', desc: '中度使用，不追旗舰芯片' },
+      { label: '4 比较在意', desc: '玩王者 / 大型手游要稳帧、发热可控' },
+      { label: '5 极在意', desc: '原神满帧、剪 4K、开一堆后台也不掉' },
+    ],
+  },
+  {
+    id: 'battery', tag: '续航', kind: 'level', dim: 'battery',
+    title: '续航你有多在意？',
+    sub: '这题直接决定「续航」在你总分里占多少',
+    options: [
+      { label: '1 完全不在意', desc: '办公室随时能充，一天一充够了' },
+      { label: '2 不太在意', desc: '晚上回家记得充就行' },
+      { label: '3 一般', desc: '希望撑到晚上还有电' },
+      { label: '4 比较在意', desc: '出门不想带充电宝，要能撑到第二天' },
+      { label: '5 极在意', desc: '出差 / 户外 / 跑外卖，两天一充才安心' },
+    ],
+  },
+  {
+    id: 'camera', tag: '拍照', kind: 'level', dim: 'camera',
+    title: '拍照你有多在意？',
+    sub: '这题直接决定「拍照」在你总分里占多少',
+    options: [
+      { label: '1 完全不在意', desc: '能扫码、拍清楚字就行' },
+      { label: '2 不太在意', desc: '偶尔记录，不修图' },
+      { label: '3 一般', desc: '拍娃拍宠，要稳、别糊' },
+      { label: '4 比较在意', desc: '成片率、色彩、夜景都想好看' },
+      { label: '5 极在意', desc: '愿意为影像多花钱，宁可别处差一点' },
+    ],
+  },
+  {
+    id: 'screen', tag: '屏幕', kind: 'level', dim: 'screen',
+    title: '屏幕素质你有多在意？',
+    sub: '这题直接决定「屏幕」在你总分里占多少',
+    options: [
+      { label: '1 完全不在意', desc: '能看清字就行，看不出好坏' },
+      { label: '2 不太在意', desc: '别太暗、别太糊就行' },
+      { label: '3 一般', desc: '希望清晰、阳光下能看清' },
+      { label: '4 比较在意', desc: '爱看剧，色彩、亮度、高刷都要好' },
+      { label: '5 极在意', desc: '长时间盯屏，护眼和细腻度不能将就' },
+    ],
+  },
+  {
+    id: 'build', tag: '手感', kind: 'level', dim: 'build',
+    title: '重量和手感你有多在意？',
+    sub: '这题直接决定「手感重量」在你总分里占多少（尺寸另有一题）',
+    options: [
+      { label: '1 完全不在意', desc: '重一点无所谓，反正放桌上' },
+      { label: '2 不太在意', desc: '别夸张就行' },
+      { label: '3 一般', desc: '200g 左右可以接受' },
+      { label: '4 比较在意', desc: '单手拿久了不想酸，190g 以内更好' },
+      { label: '5 极在意', desc: '越轻越好，180g 以上都嫌压手' },
+    ],
+  },
+  {
+    id: 'carry', tag: '重量', kind: 'fact',
+    title: '你拿手机时，重量上限大概是多少？',
+    sub: '选能接受的上限，会筛掉超重机型；不确定就不要设硬限制',
+    options: [
+      { label: '180g 左右，轻便优先', desc: '长时间单手拿，明显压手就不考虑', req: { maxWeight: 180 } },
+      { label: '190g 以内', desc: '希望轻一些，但不追求极致轻薄', req: { maxWeight: 190 } },
+      { label: '200g 以内', desc: '常见旗舰重量可以接受', req: { maxWeight: 200 } },
+      { label: '重量无所谓', desc: '续航、屏幕或性能更重要' },
+      { label: '不确定，先都比较', desc: '不设重量门槛' },
+    ],
+  },
+  {
+    id: 'charge', tag: '充电', kind: 'level', dim: 'charge',
+    title: '充电速度你有多在意？',
+    sub: '这题直接决定「充电」在你总分里占多少',
+    options: [
+      { label: '1 完全不在意', desc: '睡前插上，一晚上充满' },
+      { label: '2 不太在意', desc: '一两个小时能充满就行' },
+      { label: '3 一般', desc: '出门前充半小时能顶半天' },
+      { label: '4 比较在意', desc: '半小时要能回血 70% 以上' },
+      { label: '5 极在意', desc: '越快越好，100W 以上才安心' },
+    ],
+  },
+  {
+    id: 'durable', tag: '防水', kind: 'level', dim: 'durable',
+    title: '防水耐用你有多在意？',
+    sub: '这题直接决定「防水耐用」在你总分里占多少；选 5 会只保留 IP68 级以上的机型',
+    options: [
+      { label: '1 完全不在意', desc: '不碰水，摔了再说' },
+      { label: '2 不太在意', desc: '洗手溅到别坏就行' },
+      { label: '3 一般', desc: 'IP65/66 生活防水够了' },
+      { label: '4 比较在意', desc: '雨天、泼水、掉水盆都要扛住' },
+      { label: '5 极在意', desc: '必须有 IP68 级，洗澡带进浴室也不怕' },
+    ],
+  },
+  {
+    id: 'tele', tag: '长焦', kind: 'fact',
+    title: '你会用长焦（拉近拍远）吗？',
+    sub: '演唱会、拍远处招牌、拍动物；选「必须」会筛掉没有长焦的机型',
+    options: [
+      { label: '必须要有，没有不买', desc: '经常拍演唱会 / 远景', req: { tele: true } },
+      { label: '要能拍演唱会，5x 以上', desc: '远处的人脸要拍得清', req: { tele: true, teleMin: 5 } },
+      { label: '经常用，有更好', desc: '一个月总要用几次' },
+      { label: '偶尔用一下', desc: '遇到才拍' },
+      { label: '基本不用，主摄够拍', desc: '都是几米内的东西' },
+    ],
+  },
+  {
+    id: 'os', tag: '系统', kind: 'fact',
+    title: '系统你有必须的吗？',
+    sub: '选「无所谓」就不会被筛',
+    options: [
+      { label: '只用苹果，iOS 离不开', desc: '手表耳机都是苹果', req: { os: ['iOS'] } },
+      { label: '安卓，能折腾就行', desc: '用惯了 Android，不想换生态', req: { os: ['Android'] } },
+      { label: '华为生态（鸿蒙）', desc: '平板、手表联动', req: { os: ['HarmonyOS'] } },
+      { label: '无所谓，哪个好用买哪个', desc: '看机型本身，系统不重要' },
+    ],
+  },
+  {
+    id: 'storage', tag: '存储', kind: 'fact',
+    title: '你要多大存储？',
+    sub: '照片视频多的话，256 很快见底',
+    options: [
+      { label: '128G 就够', desc: '不存电影，靠云盘', req: { minStorage: 128 } },
+      { label: '256G', desc: '现在的主流起步', req: { minStorage: 256 } },
+      { label: '512G 起', desc: '拍 4K、存片子', req: { minStorage: 512 } },
+      { label: '1T 一步到位', desc: '不想再删东西', req: { minStorage: 1024 } },
+      { label: '没概念，帮我看着选', desc: '按 256G 当基准' },
+    ],
+  },
+  {
+    id: 'years', tag: '换机', kind: 'fact',
+    title: '这台你打算用几年？',
+    sub: '用得久，芯片和做工就更值钱',
+    options: [
+      { label: '1 年就想换', desc: '追新为主', add: { durable: -6 } },
+      { label: '2 年左右', desc: '合约到期就换', add: { durable: -2 } },
+      { label: '3 年', desc: '用满三年再说', add: { durable: 3, perf: 2 } },
+      { label: '4–5 年', desc: '不坏就接着用', add: { durable: 10, perf: 6 } },
+      { label: '6 年以上，用到卡为止', desc: '不想年年换', add: { durable: 16, perf: 10 } },
+    ],
+  },
+  {
+    id: 'pain', tag: '痛点', kind: 'fact',
+    title: '现在这台最让你受不了的是什么？',
+    sub: '选最烦的那个，它会额外加权',
+    options: [
+      { label: '卡、慢、杀后台', desc: '切个 App 回来就重载，等半天', add: { perf: 12 } },
+      { label: '电量掉得飞快', desc: '中午就见红，出门必须带充电宝', add: { battery: 12 } },
+      { label: '拍照糊，尤其是晚上', desc: '一放大就糊，夜景全是噪点', add: { camera: 12 } },
+      { label: '太重，拿久了手酸', desc: '躺着刷手机砸脸，单手打字累', add: { build: 12 } },
+      { label: '屏幕看着眼睛累', desc: '久看流眼泪，太阳底下看不清', add: { screen: 12 } },
+      { label: '信号差 / 发热烫手', desc: '地铁扫码转圈，打游戏后盖发烫', add: { perf: 6, durable: 6 } },
+      { label: '充电太慢', desc: '充一小时才一半，出门前干等', add: { charge: 12 } },
+      { label: '外放声音小 / 音质差', desc: '外放着听歌、看剧要戴耳机', add: { screen: 8 } },
+      { label: '拍照发灰、色彩不好看', desc: '不出片，每张都要修', add: { camera: 8 } },
+      { label: '镜头凸起 / 边框硌手', desc: '放桌上不平，横屏玩游戏硌掌心', add: { build: 8 } },
+    ],
+  },
+  {
+    id: 'flex', tag: '弹性', kind: 'fact',
+    title: '预算能松一点吗？',
+    sub: '决定要不要给你推「加钱更值」的机型',
+    options: [
+      { label: '一分不能超', desc: '超了就不看', req: { priceTolerance: 1 } },
+      { label: '超 5% 可以接受', desc: '差一点点还行', req: { priceTolerance: 1.05 } },
+      { label: '超 10% 也可以', desc: '只要明显更值', req: { priceTolerance: 1.1 } },
+      { label: '超 20% 也行', desc: '愿意为更好的体验多掏', req: { priceTolerance: 1.2 } },
+      { label: '只看值不值，贵多少无所谓', desc: '', req: { priceTolerance: 1.6 } },
+    ],
+  },
+];
+
+

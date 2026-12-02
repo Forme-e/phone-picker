@@ -1,0 +1,18 @@
+# 抓取缓存与中间数据（体积大，含第三方站点原始页面，不入库）
+src/data/raw/
+src/data/crawl.json
+src/data/ids*.json
+src/data/phones.generated.json
+
+# 临时脚本与调试产物
+src/probe*.js
+src/tmp-*.js
+src-*.txt
+crawl-*.log
+
+# 截图
+shot-*.png
+
+# 系统文件
+Thumbs.db
+.DS_Store
