@@ -27,3 +27,9 @@ const target = path.join(root, '手机筛选器.html');
 fs.writeFileSync(target, out, 'utf8');
 console.log('已生成：' + target);
 console.log('体积：' + (out.length / 1024).toFixed(1) + ' KB');
+
+/* 同一份成品再写一遍到 docs/index.html，给 GitHub Pages 用（Settings → Pages → main /docs） */
+const docs = path.join(root, 'docs');
+if (!fs.existsSync(docs)) fs.mkdirSync(docs, { recursive: true });
+fs.writeFileSync(path.join(docs, 'index.html'), out, 'utf8');
+console.log('已生成：' + path.join(docs, 'index.html') + '（Pages 入口）');
